@@ -1,7 +1,7 @@
 {
-  "name": "pinchchat",
-  "version": "1.71.4",
-  "description": "A sleek, dark-themed webchat UI for OpenClaw — monitor sessions, stream responses, and inspect tool calls in real-time.",
+  "name": "pod",
+  "version": "0.1.0",
+  "description": "Pod — a family client for OpenClaw. One chat per person, kid-safe modes, cards and push. Forked from PinchChat (MIT, (c) Nicolas Varrot).",
   "type": "module",
   "repository": {
     "type": "git",
