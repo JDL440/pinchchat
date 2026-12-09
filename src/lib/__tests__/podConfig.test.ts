@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { parsePodConfig, resolveInstanceForPath, loadPodConfig, loadPodInstance } from '../podConfig';
+import { parsePodConfig, resolveInstanceForPath, loadPodConfig, loadPodInstance, resolveGatewayUrl } from '../podConfig';
 
 const RAW = {
   household: { name: 'The Examples', timezone: 'America/New_York' },
@@ -73,6 +73,26 @@ describe('resolveInstanceForPath', () => {
   it('returns null for unknown paths', () => {
     expect(resolveInstanceForPath(config, '/nobody')).toBeNull();
     expect(resolveInstanceForPath(config, '/')).toBeNull();
+  });
+});
+
+describe('resolveGatewayUrl', () => {
+  const httpLoc = { protocol: 'http:', host: '10.0.0.54:18900' };
+  const httpsLoc = { protocol: 'https:', host: 'pod.example.com' };
+
+  it('passes absolute URLs through unchanged', () => {
+    expect(resolveGatewayUrl({ url: 'wss://gw.example.com:18789', token: 't' }, httpLoc)).toBe(
+      'wss://gw.example.com:18789',
+    );
+  });
+
+  it("resolves 'auto' to the same origin with the /gw path", () => {
+    expect(resolveGatewayUrl({ url: 'auto', token: 't' }, httpLoc)).toBe('ws://10.0.0.54:18900/gw');
+    expect(resolveGatewayUrl({ url: 'auto', token: 't' }, httpsLoc)).toBe('wss://pod.example.com/gw');
+  });
+
+  it('resolves path-only URLs against the current origin', () => {
+    expect(resolveGatewayUrl({ url: '/gateway', token: 't' }, httpsLoc)).toBe('wss://pod.example.com/gateway');
   });
 });
 

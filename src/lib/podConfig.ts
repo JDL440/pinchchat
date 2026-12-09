@@ -95,6 +95,25 @@ export function resolveInstanceForPath(config: PodConfig, pathname: string): Pod
   return null;
 }
 
+/**
+ * Resolve a configured gateway URL to an absolute WebSocket URL.
+ * Deployments may use the literal 'auto' (same-origin, path /gw) or a
+ * path-only value ('/gw') so the same config works over LAN, Tailscale,
+ * or the production edge without rewriting URLs per host.
+ */
+export function resolveGatewayUrl(
+  gateway: PodGatewayConfig,
+  loc: { protocol: string; host: string } = window.location,
+): string {
+  if (gateway.url === 'auto') {
+    return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/gw`;
+  }
+  if (gateway.url.startsWith('/')) {
+    return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}${gateway.url}`;
+  }
+  return gateway.url;
+}
+
 export async function loadPodConfig(
   fetchImpl: typeof fetch = fetch,
   url = '/pod.config.json',

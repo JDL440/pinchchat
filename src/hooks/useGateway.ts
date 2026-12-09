@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { GatewayClient, type JsonPayload } from '../lib/gateway';
 import { genIdempotencyKey } from '../lib/utils';
 import { getStoredCredentials, storeCredentials, clearCredentials, type AuthMode } from '../lib/credentials';
-import { loadPodInstance, type ResolvedPodInstance } from '../lib/podConfig';
+import { loadPodInstance, resolveGatewayUrl, type ResolvedPodInstance } from '../lib/podConfig';
 import { getOrCreateDeviceIdentity } from '../lib/deviceIdentity';
 import { getCachedMessages, setCachedMessages, mergeWithCache } from '../lib/messageCache';
 import { extractAgentIdFromKey } from '../lib/sessionName';
@@ -399,7 +399,7 @@ export function useGateway() {
       if (pod) {
         setPodInstance(pod);
         if (pod.instance.gateway) {
-          setupClient(pod.instance.gateway.url, pod.instance.gateway.token, 'token');
+          setupClient(resolveGatewayUrl(pod.instance.gateway), pod.instance.gateway.token, 'token');
           return;
         }
         // Pod route without provisioned gateway credentials: nothing to

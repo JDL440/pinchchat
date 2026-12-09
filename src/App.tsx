@@ -12,6 +12,7 @@ import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { Toast } from './components/Toast';
 import { ToolCollapseProvider } from './contexts/ToolCollapseContext';
 import { sessionDisplayName, extractAgentIdFromKey, formatAgentId } from './lib/sessionName';
+import { resolveGatewayUrl } from './lib/podConfig';
 import { X } from 'lucide-react';
 import { useT } from './hooks/useLocale';
 import { useSwipeSidebar } from './hooks/useSwipeSidebar';
@@ -255,7 +256,7 @@ export default function App() {
           householdName={podInstance.config.household?.name}
           error={connectError}
           isConnecting={isConnecting}
-          onRetry={gw ? () => login(gw.url, gw.token) : undefined}
+          onRetry={gw ? () => login(resolveGatewayUrl(gw), gw.token) : undefined}
         />
       );
     }
