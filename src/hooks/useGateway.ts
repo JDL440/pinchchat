@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { GatewayClient, type JsonPayload } from '../lib/gateway';
 import { genIdempotencyKey } from '../lib/utils';
 import { getStoredCredentials, storeCredentials, clearCredentials, type AuthMode } from '../lib/credentials';
+import { loadPodInstance, type ResolvedPodInstance } from '../lib/podConfig';
 import { getOrCreateDeviceIdentity } from '../lib/deviceIdentity';
 import { getCachedMessages, setCachedMessages, mergeWithCache } from '../lib/messageCache';
 import { extractAgentIdFromKey } from '../lib/sessionName';
@@ -20,6 +21,7 @@ export function useGateway() {
   const [isSessionsLoaded, setIsSessionsLoaded] = useState(false);
   const [agents, setAgents] = useState<string[]>([]);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null); // null = checking
+  const [podInstance, setPodInstance] = useState<ResolvedPodInstance | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const isConnectingRef = useRef(false);
@@ -386,18 +388,33 @@ export function useGateway() {
     client.connect();
   }, [handleAgentEvent, loadHistory, loadSessions, loadAgents, loadAgentIdentity]);
 
-  // On mount: try stored credentials
+  // On mount: a Pod deployment config (edge-authenticated, per-instance)
+  // takes precedence; otherwise fall back to stored credentials.
   const initRef = useRef(false);
   useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
-    const stored = getStoredCredentials();
-    if (stored) {
-      // Init on mount — setupClient sets state as part of establishing the connection
-      setupClient(stored.url, stored.token, stored.authMode || 'token', stored.clientId);
-    } else {
-      setAuthenticated(false);
-    }
+    (async () => {
+      const pod = await loadPodInstance();
+      if (pod) {
+        setPodInstance(pod);
+        if (pod.instance.gateway) {
+          setupClient(pod.instance.gateway.url, pod.instance.gateway.token, 'token');
+          return;
+        }
+        // Pod route without provisioned gateway credentials: nothing to
+        // auto-connect with — let the App render the Pod gate screen.
+        setAuthenticated(false);
+        return;
+      }
+      const stored = getStoredCredentials();
+      if (stored) {
+        // Init on mount — setupClient sets state as part of establishing the connection
+        setupClient(stored.url, stored.token, stored.authMode || 'token', stored.clientId);
+      } else {
+        setAuthenticated(false);
+      }
+    })();
   }, [setupClient]);
 
   const sendMessage = useCallback(async (text: string, attachments?: Array<{ mimeType: string; fileName: string; content: string }>) => {
@@ -569,7 +586,7 @@ export function useGateway() {
     status, messages, sessions: enrichedSessions, agents, activeSession, isGenerating, isLoadingHistory,
     isSessionsLoaded,
     sendMessage, abort, switchSession, createNewSession, createSessionForAgent, loadSessions, deleteSession,
-    authenticated, login, logout, connectError, isConnecting, agentIdentity,
+    authenticated, login, logout, connectError, isConnecting, agentIdentity, podInstance,
     getClient, addEventListener,
   };
 }

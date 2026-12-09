@@ -19,6 +19,47 @@ import { useSessionDeepLink } from './hooks/useSessionDeepLink';
 
 const Chat = lazy(() => import('./components/Chat').then(m => ({ default: m.Chat })));
 
+/** Shown instead of the login form on Pod routes: no credentials to enter. */
+function PodGate({ displayName, householdName, error, isConnecting, onRetry }: {
+  displayName: string;
+  householdName?: string;
+  error: string | null;
+  isConnecting: boolean;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="h-dvh flex items-center justify-center bg-[var(--pc-bg-base)] text-pc-text px-6">
+      <div className="max-w-sm w-full text-center space-y-4">
+        <div className="text-4xl" aria-hidden="true">🦞</div>
+        <h1 className="text-xl font-semibold">{displayName}</h1>
+        {householdName && <p className="text-sm text-pc-text-muted">{householdName}</p>}
+        {error ? (
+          <>
+            <p className="text-sm text-red-400">{error}</p>
+            {onRetry ? (
+              <button
+                onClick={onRetry}
+                disabled={isConnecting}
+                className="px-4 py-2 rounded-xl bg-pc-accent text-white text-sm font-medium disabled:opacity-50"
+              >
+                {isConnecting ? 'Connecting…' : 'Try again'}
+              </button>
+            ) : (
+              <p className="text-sm text-pc-text-muted">
+                This instance hasn't been fully set up yet — ask your household admin.
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-pc-text-muted animate-pulse">
+            {isConnecting ? 'Connecting…' : 'One moment…'}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const SPLIT_WIDTH_KEY = 'pinchchat-split-width';
 const MIN_SPLIT = 250;
 
@@ -34,7 +75,7 @@ export default function App() {
   const {
     status, messages, sessions, agents, activeSession, isGenerating, isLoadingHistory,
     sendMessage, abort, switchSession, deleteSession, createNewSession, createSessionForAgent,
-    authenticated, login, logout, connectError, isConnecting, agentIdentity,
+    authenticated, login, logout, connectError, isConnecting, agentIdentity, podInstance,
     getClient, addEventListener, isSessionsLoaded,
   } = useGateway();
   const [splitSession, setSplitSession] = useState<string | null>(null);
@@ -202,8 +243,22 @@ export default function App() {
     );
   }
 
-  // Not authenticated — show login
+  // Not authenticated — Pod deployments get a friendly gate (the edge has
+  // already authenticated the person; there is no token for them to type),
+  // everyone else gets the classic login screen.
   if (!authenticated) {
+    if (podInstance) {
+      const gw = podInstance.instance.gateway;
+      return (
+        <PodGate
+          displayName={podInstance.instance.displayName}
+          householdName={podInstance.config.household?.name}
+          error={connectError}
+          isConnecting={isConnecting}
+          onRetry={gw ? () => login(gw.url, gw.token) : undefined}
+        />
+      );
+    }
     return <LoginScreen onConnect={login} error={connectError} isConnecting={isConnecting} />;
   }
 
