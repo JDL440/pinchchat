@@ -1,4 +1,4 @@
-import { Check, X, Download, FileText, CalendarDays } from 'lucide-react';
+import { Check, X, Download, FileText, CalendarDays, ExternalLink } from 'lucide-react';
 import type { HalCard as HalCardData, HalCardAction } from '../lib/halCard';
 import { ImageBlock } from './ImageBlock';
 
@@ -12,6 +12,14 @@ function formatSize(size: string | number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
 }
 
 const shellClass =
@@ -140,6 +148,26 @@ export function HalCard({ card, onAction }: Props) {
               </li>
             ))}
           </ul>
+        </div>
+      );
+
+    case 'link':
+      return (
+        <div className={shellClass} data-card-type="link">
+          <div className="text-sm font-medium text-pc-text">{card.title}</div>
+          <div className="mt-0.5 text-[11px] text-pc-text-faint">{hostnameOf(card.url)}</div>
+          <div className="mt-3">
+            <a
+              href={card.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pc-accent text-white text-xs font-medium hover:opacity-90 transition-opacity"
+              aria-label={card.label || 'Open'}
+            >
+              <ExternalLink size={13} />
+              {card.label || 'Open'}
+            </a>
+          </div>
         </div>
       );
   }

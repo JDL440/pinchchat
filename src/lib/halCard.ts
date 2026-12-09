@@ -64,7 +64,22 @@ export interface ListCard {
   items: string[];
 }
 
-export type HalCard = OptionsCard | ApprovalCard | AgendaCard | FileCard | ImageCard | ListCard;
+export interface LinkCard {
+  v: 1;
+  type: 'link';
+  title: string;
+  url: string;
+  label?: string;
+}
+
+export type HalCard =
+  | OptionsCard
+  | ApprovalCard
+  | AgendaCard
+  | FileCard
+  | ImageCard
+  | ListCard
+  | LinkCard;
 
 export type MessageSegment =
   | { kind: 'text'; text: string }
@@ -97,6 +112,18 @@ function stringArray(value: unknown): string[] | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   if (!value.every((v) => typeof v === 'string' && v.trim().length > 0)) return null;
   return value as string[];
+}
+
+/** A non-empty string that parses as an http(s) URL; anything else is null. */
+function httpUrl(value: unknown): string | null {
+  const url = reqString(value);
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Validate a parsed JSON value as a hal-card; returns null when invalid. */
@@ -166,6 +193,16 @@ export function validateHalCard(value: unknown): HalCard | null {
       const card: ListCard = { v: 1, type: 'list', items };
       const title = optString(value.title);
       if (title) card.title = title;
+      return card;
+    }
+    case 'link': {
+      const title = reqString(value.title);
+      if (!title) return null;
+      const url = httpUrl(value.url);
+      if (!url) return null;
+      const card: LinkCard = { v: 1, type: 'link', title, url };
+      const label = optString(value.label);
+      if (label) card.label = label;
       return card;
     }
     default:

@@ -76,4 +76,36 @@ describe('HalCard', () => {
     );
     expect(screen.getByText('Sunset')).toBeDefined();
   });
+
+  it('renders a link card with title, hostname, and an external anchor', () => {
+    const onAction = vi.fn();
+    render(
+      <HalCard
+        card={{
+          v: 1,
+          type: 'link',
+          title: 'Connect Google Calendar',
+          url: 'https://link.robinsonpod.com/?session_token=abc',
+          label: 'Connect',
+        }}
+        onAction={onAction}
+      />,
+    );
+    expect(screen.getByText('Connect Google Calendar')).toBeDefined();
+    expect(screen.getByText('link.robinsonpod.com')).toBeDefined();
+    const anchor = screen.getByRole('link', { name: 'Connect' });
+    expect(anchor.getAttribute('href')).toBe('https://link.robinsonpod.com/?session_token=abc');
+    expect(anchor.getAttribute('target')).toBe('_blank');
+    expect(anchor.getAttribute('rel')).toBe('noreferrer');
+    // Link cards navigate; they never send a chat message.
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it('renders a link card with the default label when none is given', () => {
+    render(<HalCard card={{ v: 1, type: 'link', title: 'Docs', url: 'https://example.com/docs' }} />);
+    expect(screen.getByText('Docs')).toBeDefined();
+    expect(screen.getByText('example.com')).toBeDefined();
+    const anchor = screen.getByRole('link', { name: 'Open' });
+    expect(anchor.getAttribute('href')).toBe('https://example.com/docs');
+  });
 });

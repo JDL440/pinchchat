@@ -49,6 +49,32 @@ describe('parseHalCard — valid cards', () => {
     const card = parseHalCard(cardJson({ v: 1, type: 'list', title: 'Groceries', items: ['Milk', 'Eggs'] }));
     expect(card).toEqual({ v: 1, type: 'list', title: 'Groceries', items: ['Milk', 'Eggs'] });
   });
+
+  it('parses a link card with a label', () => {
+    const card = parseHalCard(
+      cardJson({
+        v: 1,
+        type: 'link',
+        title: 'Connect Google Calendar',
+        url: 'https://link.robinsonpod.com/?session_token=abc',
+        label: 'Connect',
+      }),
+    );
+    expect(card).toEqual({
+      v: 1,
+      type: 'link',
+      title: 'Connect Google Calendar',
+      url: 'https://link.robinsonpod.com/?session_token=abc',
+      label: 'Connect',
+    });
+  });
+
+  it('parses a link card without a label', () => {
+    const card = parseHalCard(
+      cardJson({ v: 1, type: 'link', title: 'Docs', url: 'https://example.com/docs' }),
+    );
+    expect(card).toEqual({ v: 1, type: 'link', title: 'Docs', url: 'https://example.com/docs' });
+  });
 });
 
 describe('parseHalCard — invalid cards stay plain text', () => {
@@ -94,6 +120,29 @@ describe('parseHalCard — invalid cards stay plain text', () => {
 
   it('rejects a list card with no items', () => {
     expect(parseHalCard(cardJson({ v: 1, type: 'list', items: [] }))).toBeNull();
+  });
+
+  it('rejects a link card with a non-http(s) URL', () => {
+    expect(
+      parseHalCard(cardJson({ v: 1, type: 'link', title: 'X', url: 'javascript:alert(1)' })),
+    ).toBeNull();
+    expect(
+      parseHalCard(cardJson({ v: 1, type: 'link', title: 'X', url: 'data:text/html,<b>hi</b>' })),
+    ).toBeNull();
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', title: 'X', url: 'ftp://x/file' }))).toBeNull();
+  });
+
+  it('rejects a link card with a missing or empty title', () => {
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', url: 'https://x' }))).toBeNull();
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', title: '', url: 'https://x' }))).toBeNull();
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', title: '   ', url: 'https://x' }))).toBeNull();
+  });
+
+  it('rejects a link card with a missing or malformed URL', () => {
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', title: 'X' }))).toBeNull();
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', title: 'X', url: '' }))).toBeNull();
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', title: 'X', url: 'not a url' }))).toBeNull();
+    expect(parseHalCard(cardJson({ v: 1, type: 'link', title: 'X', url: 'example.com/path' }))).toBeNull();
   });
 });
 
@@ -142,6 +191,30 @@ describe('parseMessageSegments', () => {
     const segments = parseMessageSegments(text);
     expect(segments).toHaveLength(1);
     expect(segments[0].kind).toBe('text');
+  });
+
+  it('extracts a link card from a message', () => {
+    const text = `Tap to connect:\n${fence(
+      cardJson({
+        v: 1,
+        type: 'link',
+        title: 'Connect Google Calendar',
+        url: 'https://link.robinsonpod.com/?session_token=abc',
+        label: 'Connect',
+      }),
+    )}`;
+    const segments = parseMessageSegments(text);
+    expect(segments.map((s) => s.kind)).toEqual(['text', 'card']);
+    const cardSeg = segments[1];
+    expect(cardSeg.kind === 'card' && cardSeg.card.type).toBe('link');
+  });
+
+  it('leaves a link card fence with a javascript: URL as plain text', () => {
+    const text = fence(cardJson({ v: 1, type: 'link', title: 'X', url: 'javascript:alert(1)' }));
+    const segments = parseMessageSegments(text);
+    expect(segments).toHaveLength(1);
+    expect(segments[0].kind).toBe('text');
+    expect(segments[0].kind === 'text' && segments[0].text).toContain('hal-card');
   });
 
   it('does not treat other code fences as cards', () => {
