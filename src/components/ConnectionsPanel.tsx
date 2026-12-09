@@ -18,6 +18,8 @@ export interface ConnectionsPanelProps {
   isConnecting: boolean;
   /** User-facing connection error from the gateway hook, if any */
   connectError: string | null;
+  /** Pending device-pairing request id awaiting operator approval, if known */
+  pairingRequestId?: string | null;
   /** Connect (or reconnect) using the given connection — the existing login flow */
   onConnect: (connection: Connection) => void;
 }
@@ -25,7 +27,7 @@ export interface ConnectionsPanelProps {
 const healthLabels: Record<ConnectionHealth, string> = {
   connected: 'Connected',
   connecting: 'Connecting…',
-  pairing: 'Waiting for pairing approval',
+  pairing: 'Pairing approval needed',
   'permissions-pending': 'Connected — permissions pending',
   error: 'Connection error',
   disconnected: 'Disconnected',
@@ -55,7 +57,7 @@ function HealthBadge({ health }: { health: ConnectionHealth }) {
 const inputClass =
   'w-full rounded-xl border border-pc-border bg-[var(--pc-bg-surface)] px-3 py-2 text-xs text-pc-text placeholder:text-pc-text-faint focus:outline-none focus:border-pc-accent/50';
 
-export function ConnectionsPanel({ status, isConnecting, connectError, onConnect }: ConnectionsPanelProps) {
+export function ConnectionsPanel({ status, isConnecting, connectError, pairingRequestId, onConnect }: ConnectionsPanelProps) {
   const [state, setState] = useState<ConnectionsState>(() => getConnectionsState());
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');
@@ -155,6 +157,24 @@ export function ConnectionsPanel({ status, isConnecting, connectError, onConnect
                   <Trash2 size={13} />
                 </button>
               </div>
+              {isActive && health === 'pairing' && (
+                <div className="mt-2 text-[11px] leading-relaxed text-amber-200/90" role="status">
+                  This device is waiting for an operator to approve its pairing request on
+                  the gateway. Once approved, it reconnects with its own device token.
+                  {pairingRequestId ? (
+                    <div className="mt-1">
+                      Approve it with:{' '}
+                      <code className="font-mono text-[11px] text-pc-text break-all">
+                        openclaw devices approve {pairingRequestId}
+                      </code>
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-pc-text-faint">
+                      Approve it with <code className="font-mono text-[11px]">openclaw devices approve</code> on the gateway host.
+                    </div>
+                  )}
+                </div>
+              )}
               {isActive && health === 'permissions-pending' && (
                 <div className="mt-2 text-[11px] leading-relaxed text-amber-200/90" role="status">
                   The gateway accepted this connection, but the token is missing operator

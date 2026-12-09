@@ -71,6 +71,21 @@ describe('ConnectionsPanel', () => {
     expect(onConnect.mock.calls[0][0]).toMatchObject({ url: 'wss://new', token: 'tok-new' });
   });
 
+  it('surfaces a pairing state with the approve command and request id', () => {
+    render(
+      <ConnectionsPanel
+        status="pairing"
+        isConnecting={false}
+        connectError={null}
+        pairingRequestId="req-9"
+        onConnect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Pairing approval needed')).toBeDefined();
+    expect(screen.getByText(/waiting for an operator to approve/)).toBeDefined();
+    expect(screen.getByText(/openclaw devices approve req-9/)).toBeDefined();
+  });
+
   it('deletes a connection from the list', () => {
     render(
       <ConnectionsPanel status="connected" isConnecting={false} connectError={null} onConnect={vi.fn()} />,

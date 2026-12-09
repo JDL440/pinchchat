@@ -50,6 +50,15 @@ describe('storeCredentials', () => {
       JSON.stringify({ url: 'wss://gw', token: 'tok', authMode: 'token' }),
     );
   });
+
+  it('stores device-mode credentials and reads them back', () => {
+    storeCredentials('wss://gw', 'dt-1', 'device');
+    expect(localStorageMock.setItem).toHaveBeenCalledWith(
+      'pinchchat_credentials',
+      JSON.stringify({ url: 'wss://gw', token: 'dt-1', authMode: 'device' }),
+    );
+    expect(getStoredCredentials()).toEqual({ url: 'wss://gw', token: 'dt-1', authMode: 'device' });
+  });
 });
 
 describe('clearCredentials', () => {

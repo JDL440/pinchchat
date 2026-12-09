@@ -13,7 +13,7 @@ import { Toast } from './components/Toast';
 import { ToolCollapseProvider } from './contexts/ToolCollapseContext';
 import { sessionDisplayName, extractAgentIdFromKey, formatAgentId } from './lib/sessionName';
 import { resolveGatewayUrl } from './lib/podConfig';
-import type { Connection } from './lib/connections';
+import { resolveConnectionAuth, type Connection } from './lib/connections';
 import { X } from 'lucide-react';
 import { useT } from './hooks/useLocale';
 import { useSwipeSidebar } from './hooks/useSwipeSidebar';
@@ -22,12 +22,15 @@ import { useSessionDeepLink } from './hooks/useSessionDeepLink';
 const Chat = lazy(() => import('./components/Chat').then(m => ({ default: m.Chat })));
 
 /** Shown instead of the login form on Pod routes: no credentials to enter. */
-function PodGate({ displayName, householdName, error, isConnecting, onRetry }: {
+function PodGate({ displayName, householdName, error, isConnecting, onRetry, pairing, pairingRequestId }: {
   displayName: string;
   householdName?: string;
   error: string | null;
   isConnecting: boolean;
   onRetry?: () => void;
+  /** The gateway is waiting for an operator to approve this device's pairing request. */
+  pairing?: boolean;
+  pairingRequestId?: string | null;
 }) {
   return (
     <div className="h-dvh flex items-center justify-center bg-[var(--pc-bg-base)] text-pc-text px-6">
@@ -35,7 +38,29 @@ function PodGate({ displayName, householdName, error, isConnecting, onRetry }: {
         <div className="text-4xl" aria-hidden="true">🦞</div>
         <h1 className="text-xl font-semibold">{displayName}</h1>
         {householdName && <p className="text-sm text-pc-text-muted">{householdName}</p>}
-        {error ? (
+        {pairing ? (
+          <>
+            <p className="text-sm font-medium text-amber-300">Pairing approval needed</p>
+            <p className="text-sm text-pc-text-muted">
+              This device asked the gateway for access and is waiting for an operator to
+              approve the pairing request. Once approved, this screen connects on its own.
+            </p>
+            {pairingRequestId ? (
+              <p className="text-sm text-pc-text-muted">
+                Approve it from the gateway host with:
+                <code className="mt-2 block rounded-xl border border-pc-border bg-[var(--pc-bg-surface)] px-3 py-2 font-mono text-xs text-pc-text break-all">
+                  openclaw devices approve {pairingRequestId}
+                </code>
+              </p>
+            ) : (
+              <p className="text-sm text-pc-text-muted">
+                Approve it from the gateway host with{' '}
+                <code className="font-mono text-xs text-pc-text">openclaw devices approve</code>{' '}
+                and the pending request id.
+              </p>
+            )}
+          </>
+        ) : error ? (
           <>
             <p className="text-sm text-red-400">{error}</p>
             {onRetry ? (
@@ -77,7 +102,7 @@ export default function App() {
   const {
     status, messages, sessions, agents, activeSession, isGenerating, isLoadingHistory,
     sendMessage, abort, switchSession, deleteSession, createNewSession, createSessionForAgent,
-    authenticated, login, logout, connectError, isConnecting, agentIdentity, podInstance,
+    authenticated, login, logout, connectError, isConnecting, agentIdentity, podInstance, pairingRequestId,
     getClient, addEventListener, isSessionsLoaded,
   } = useGateway();
   const [splitSession, setSplitSession] = useState<string | null>(null);
@@ -106,7 +131,8 @@ export default function App() {
   }, []);
 
   const handleConnectionConnect = useCallback((connection: Connection) => {
-    login(connection.url, connection.token, connection.authMode, connection.clientId);
+    const auth = resolveConnectionAuth(connection);
+    login(connection.url, auth.token, auth.authMode, connection.clientId, connection.id);
   }, [login]);
 
   const handleCompact = useCallback(async (key: string): Promise<boolean> => {
@@ -249,6 +275,22 @@ export default function App() {
     );
   }
 
+  // Pod route waiting on pairing approval: keep the person on the gate
+  // screen with the approval instructions instead of dropping them into
+  // a chat UI that cannot load anything yet.
+  if (podInstance && status === 'pairing') {
+    return (
+      <PodGate
+        displayName={podInstance.instance.displayName}
+        householdName={podInstance.config.household?.name}
+        error={null}
+        isConnecting={false}
+        pairing
+        pairingRequestId={pairingRequestId}
+      />
+    );
+  }
+
   // Not authenticated — Pod deployments get a friendly gate (the edge has
   // already authenticated the person; there is no token for them to type),
   // everyone else gets the classic login screen.
@@ -290,7 +332,7 @@ export default function App() {
       <div ref={splitContainerRef} className="flex-1 flex min-w-0" aria-hidden={sidebarOpen ? true : undefined}>
         {/* Primary pane */}
         <main className="flex flex-col min-w-0" style={splitSession ? { width: `${splitRatio}%` } : { flex: 1 }} aria-label={t('app.mainChat')}>
-          <Header status={status} sessionKey={activeSession} onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} activeSessionData={sessions.find(s => s.key === activeSession)} onLogout={logout} soundEnabled={soundEnabled} onToggleSound={toggleSound} messages={messages} agentAvatarUrl={agentIdentity?.avatar} agentName={resolveAgentDisplayName(activeSession)} onCompact={handleCompact} connections={{ status, isConnecting, connectError, onConnect: handleConnectionConnect }} />
+          <Header status={status} sessionKey={activeSession} onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} activeSessionData={sessions.find(s => s.key === activeSession)} onLogout={logout} soundEnabled={soundEnabled} onToggleSound={toggleSound} messages={messages} agentAvatarUrl={agentIdentity?.avatar} agentName={resolveAgentDisplayName(activeSession)} onCompact={handleCompact} connections={{ status, isConnecting, connectError, pairingRequestId, onConnect: handleConnectionConnect }} />
           <ConnectionBanner status={status} />
           <Suspense fallback={<div className="flex-1 flex items-center justify-center text-pc-text-muted"><div className="animate-pulse text-sm">Loading…</div></div>}>
             <Chat messages={messages} isGenerating={isGenerating} isLoadingHistory={isLoadingHistory} status={status} sessionKey={activeSession} onSend={sendMessage} onNewSession={createNewSession} onAbort={abort} agentAvatarUrl={agentIdentity?.avatar} agentName={resolveAgentDisplayName(activeSession)} />

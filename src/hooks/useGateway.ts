@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { GatewayClient, type JsonPayload } from '../lib/gateway';
 import { genIdempotencyKey } from '../lib/utils';
 import { getStoredCredentials, storeCredentials, clearCredentials, type AuthMode } from '../lib/credentials';
+import { findConnectionByUrl, updateConnectionDeviceToken, upsertDeviceTokenForUrl } from '../lib/connections';
 import { loadPodInstance, resolveGatewayUrl, type ResolvedPodInstance } from '../lib/podConfig';
 import { getOrCreateDeviceIdentity } from '../lib/deviceIdentity';
 import { getCachedMessages, setCachedMessages, mergeWithCache } from '../lib/messageCache';
@@ -22,6 +23,9 @@ export function useGateway() {
   const [agents, setAgents] = useState<string[]>([]);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null); // null = checking
   const [podInstance, setPodInstance] = useState<ResolvedPodInstance | null>(null);
+  const [pairingRequestId, setPairingRequestId] = useState<string | null>(null);
+  /** Identifies the connection a setupClient call belongs to, for device-token persistence. */
+  const connectionContextRef = useRef<{ url: string; bootstrapToken: string; connectionId?: string } | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const isConnectingRef = useRef(false);
@@ -200,11 +204,13 @@ export function useGateway() {
     }
   }, []);
 
-  const setupClient = useCallback(async (wsUrl: string, token: string, authMode: AuthMode = 'token', clientId?: string) => {
+  const setupClient = useCallback(async (wsUrl: string, token: string, authMode: AuthMode = 'token', clientId?: string, connectionId?: string) => {
     // Tear down existing client
     if (clientRef.current) {
       clientRef.current.disconnect();
     }
+    connectionContextRef.current = { url: wsUrl, bootstrapToken: token, connectionId };
+    setPairingRequestId(null);
 
     const client = new GatewayClient(wsUrl, token, authMode, clientId);
     clientRef.current = client;
@@ -238,15 +244,38 @@ export function useGateway() {
       setAuthenticated(false);
     });
 
+    // Persist device tokens minted during pairing so future connects can
+    // present them directly (authMode 'device') instead of re-pairing.
+    client.onDeviceToken((deviceToken) => {
+      const ctx = connectionContextRef.current;
+      if (!ctx) return;
+      if (ctx.connectionId) {
+        updateConnectionDeviceToken(ctx.connectionId, deviceToken);
+      } else {
+        upsertDeviceTokenForUrl(ctx.url, ctx.bootstrapToken, deviceToken);
+      }
+    });
+
+    client.onPairingRequired((requestId) => {
+      setPairingRequestId(requestId);
+    });
+
     client.onStatus((s) => {
       setStatus(s);
       if (s === 'connected') {
         setIsGenerating(false);
         setAuthenticated(true);
         setConnectError(null);
+        setPairingRequestId(null);
         setIsConnecting(false);
         isConnectingRef.current = false;
-        storeCredentials(wsUrl, token, authMode, clientId);
+        // If pairing minted a device token during this connect, mirror it
+        // (not the bootstrap credentials) so the next boot uses it too.
+        if (client.deviceToken) {
+          storeCredentials(wsUrl, client.deviceToken, 'device', clientId);
+        } else {
+          storeCredentials(wsUrl, token, authMode, clientId);
+        }
         loadSessions();
         loadAgents();
         loadAgentIdentity();
@@ -254,6 +283,7 @@ export function useGateway() {
       } else if (s === 'pairing') {
         setAuthenticated(true);
         setConnectError(null);
+        setPairingRequestId(client.pairingRequestId);
         setIsConnecting(false);
         isConnectingRef.current = false;
       } else if (s === 'disconnected' && !client.isConnected) {
@@ -399,7 +429,15 @@ export function useGateway() {
       if (pod) {
         setPodInstance(pod);
         if (pod.instance.gateway) {
-          setupClient(resolveGatewayUrl(pod.instance.gateway), pod.instance.gateway.token, 'token');
+          const url = resolveGatewayUrl(pod.instance.gateway);
+          // A previous visit may have paired this device — reconnect with
+          // the minted device token instead of the shared bootstrap token.
+          const known = findConnectionByUrl(url);
+          if (known?.deviceToken) {
+            setupClient(url, known.deviceToken, 'device', known.clientId, known.id);
+          } else {
+            setupClient(url, pod.instance.gateway.token, 'token', undefined, known?.id);
+          }
           return;
         }
         // Pod route without provisioned gateway credentials: nothing to
@@ -521,8 +559,8 @@ export function useGateway() {
     await createSessionWithConfig(agentId, targetChannel);
   }, [createSessionWithConfig]);
 
-  const login = useCallback((url: string, token: string, authMode: AuthMode = 'token', clientId?: string) => {
-    setupClient(url, token, authMode, clientId);
+  const login = useCallback((url: string, token: string, authMode: AuthMode = 'token', clientId?: string, connectionId?: string) => {
+    setupClient(url, token, authMode, clientId, connectionId);
   }, [setupClient]);
 
   const deleteSession = useCallback(async (key: string) => {
@@ -558,6 +596,8 @@ export function useGateway() {
     setSessions([]);
     setStatus('disconnected');
     setConnectError(null);
+    setPairingRequestId(null);
+    connectionContextRef.current = null;
   }, []);
 
   // Periodic session refresh every 30s
@@ -586,7 +626,7 @@ export function useGateway() {
     status, messages, sessions: enrichedSessions, agents, activeSession, isGenerating, isLoadingHistory,
     isSessionsLoaded,
     sendMessage, abort, switchSession, createNewSession, createSessionForAgent, loadSessions, deleteSession,
-    authenticated, login, logout, connectError, isConnecting, agentIdentity, podInstance,
+    authenticated, login, logout, connectError, isConnecting, agentIdentity, podInstance, pairingRequestId,
     getClient, addEventListener,
   };
 }

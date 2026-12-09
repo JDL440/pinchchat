@@ -1,6 +1,14 @@
 const STORAGE_KEY = 'pinchchat_credentials';
 
-export type AuthMode = 'token' | 'password';
+/**
+ * How the client authenticates to the gateway:
+ * - 'token':    shared bootstrap token from the gateway configuration
+ * - 'password': gateway password
+ * - 'device':   a device token minted by the gateway during device pairing
+ *               (presented as the auth token, with the device proof signed
+ *               as usual — see deviceIdentity.ts)
+ */
+export type AuthMode = 'token' | 'password' | 'device';
 
 export interface StoredCredentials {
   url: string;

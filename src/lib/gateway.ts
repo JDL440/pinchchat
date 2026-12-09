@@ -29,17 +29,39 @@ interface GatewayMessage {
 
 export type GatewayStatus = 'disconnected' | 'connecting' | 'connected' | 'pairing';
 
+/** Pull a pairing request id out of a structured gateway error, wherever it nests. */
+function extractPairingRequestId(errObj: Record<string, unknown> | undefined): string | null {
+  if (!errObj) return null;
+  const details = errObj.details as Record<string, unknown> | undefined;
+  const candidates: unknown[] = [
+    details?.requestId,
+    details?.request_id,
+    details?.id,
+    errObj.requestId,
+    errObj.request_id,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate) return candidate;
+  }
+  return null;
+}
+
 export class GatewayClient {
   private ws: WebSocket | null = null;
   private pendingRequests = new Map<string, { resolve: (v: JsonPayload) => void; reject: (e: unknown) => void }>();
   private eventHandlers: GatewayEventHandler[] = [];
   private _onStatus: (s: GatewayStatus) => void = () => {};
   private _onConnectError: (err: string) => void = () => {};
+  private _onDeviceToken: (token: string) => void = () => {};
+  private _onPairingRequired: (requestId: string | null) => void = () => {};
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
   private connected = false;
   private autoReconnect = true;
   private connectNonce: string | null = null;
+  private connectTs: number | null = null;
+  private _deviceToken: string | null = null;
+  private _pairingRequestId: string | null = null;
 
   private wsUrl: string;
   private authToken: string;
@@ -75,6 +97,22 @@ export class GatewayClient {
     this._onConnectError = fn;
   }
 
+  /** Register a callback invoked when the gateway mints a device token (hello-ok auth.deviceToken). */
+  onDeviceToken(fn: (token: string) => void) {
+    this._onDeviceToken = fn;
+  }
+
+  /** Register a callback invoked when the gateway requires device pairing approval. */
+  onPairingRequired(fn: (requestId: string | null) => void) {
+    this._onPairingRequired = fn;
+  }
+
+  /** The most recent device token minted by the gateway, if any. */
+  get deviceToken() { return this._deviceToken; }
+
+  /** The pending pairing request id awaiting operator approval, if known. */
+  get pairingRequestId() { return this._pairingRequestId; }
+
   onEvent(fn: GatewayEventHandler) {
     this.eventHandlers.push(fn);
     return () => { this.eventHandlers = this.eventHandlers.filter(h => h !== fn); };
@@ -84,6 +122,7 @@ export class GatewayClient {
     if (this.ws) return;
     this.autoReconnect = true;
     this.connectNonce = null;
+    this.connectTs = null;
     this._onStatus('connecting');
     this.ws = new WebSocket(this.wsUrl);
 
@@ -96,9 +135,17 @@ export class GatewayClient {
 
       if (msg.type === 'event') {
         if (msg.event === 'connect.challenge') {
-          // Extract nonce from challenge payload if present
+          // Extract nonce and timestamp from the challenge payload. The
+          // device proof must be signed with signedAt = challenge ts —
+          // the gateway verifies the signature against the payload it
+          // issued, so a local Date.now() invalidates the signature and
+          // the client is silently treated as device-less.
           const payload = msg.payload as Record<string, unknown> | undefined;
           this.connectNonce = (payload && typeof payload.nonce === 'string') ? payload.nonce : null;
+          this.connectTs =
+            payload && typeof payload.ts === 'number' && Number.isInteger(payload.ts) && payload.ts >= 0
+              ? payload.ts
+              : null;
           this.handleChallenge();
         } else {
           for (const h of this.eventHandlers) h(msg.event ?? '', msg.payload ?? {});
@@ -130,7 +177,9 @@ export class GatewayClient {
     const id = genId('connect');
     const role = 'operator';
     const scopes = ['operator.read', 'operator.write', 'operator.admin', 'operator.approvals'];
-    const signedAtMs = Date.now();
+    // Sign with the challenge timestamp when one was issued (the gateway
+    // verifies against it); Date.now() is only the legacy no-challenge path.
+    const signedAtMs = this.connectTs ?? Date.now();
     const nonce = this.connectNonce ?? undefined;
 
     // Build device object if we have an identity
@@ -174,13 +223,37 @@ export class GatewayClient {
       log('connected!', res);
       this.connected = true;
       this.reconnectAttempts = 0;
+      this._pairingRequestId = null;
+      // The hello-ok payload may mint a device token (auth.deviceToken) —
+      // capture it so callers can persist it for future connects.
+      const auth = res?.auth as Record<string, unknown> | undefined;
+      const issuedToken =
+        (typeof auth?.deviceToken === 'string' && auth.deviceToken ? auth.deviceToken : null) ??
+        (typeof res?.deviceToken === 'string' && res.deviceToken ? res.deviceToken : null);
+      if (issuedToken) {
+        this._deviceToken = issuedToken;
+        this._onDeviceToken(issuedToken);
+      }
       this._onStatus('connected');
     } catch (err) {
       log('connect failed:', err);
-      // Check if this is a NOT_PAIRED error
+      // Check if this is a pairing-required error (structured
+      // PAIRING_REQUIRED on current gateways, legacy NOT_PAIRED).
       const errObj = err as Record<string, unknown> | undefined;
-      if (errObj && (errObj.code === 'NOT_PAIRED' || (typeof errObj.message === 'string' && errObj.message.includes('NOT_PAIRED')))) {
-        log('device not paired — awaiting approval');
+      const nestedErr = errObj?.error as Record<string, unknown> | undefined;
+      const errCode = (typeof errObj?.code === 'string' ? errObj.code : null) ??
+        (typeof nestedErr?.code === 'string' ? nestedErr.code : null);
+      const errMessage = typeof errObj?.message === 'string' ? errObj.message : '';
+      if (
+        errCode === 'PAIRING_REQUIRED' ||
+        errCode === 'NOT_PAIRED' ||
+        errMessage.includes('NOT_PAIRED') ||
+        errMessage.includes('PAIRING_REQUIRED')
+      ) {
+        const requestId = extractPairingRequestId(errObj) ?? extractPairingRequestId(nestedErr);
+        log('device pairing required — awaiting approval', requestId ?? '');
+        this._pairingRequestId = requestId;
+        this._onPairingRequired(requestId);
         this._onStatus('pairing');
         // Keep connection open and auto-reconnect; gateway may close us
         return;

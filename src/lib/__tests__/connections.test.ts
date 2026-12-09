@@ -6,6 +6,10 @@ import {
   removeConnection,
   setActiveConnection,
   classifyConnectionHealth,
+  resolveConnectionAuth,
+  findConnectionByUrl,
+  updateConnectionDeviceToken,
+  upsertDeviceTokenForUrl,
 } from '../connections';
 
 // Mock localStorage (same pattern as credentials.test.ts)
@@ -180,5 +184,101 @@ describe('classifyConnectionHealth', () => {
 
   it('reports disconnected otherwise', () => {
     expect(classifyConnectionHealth('disconnected', false, null)).toBe('disconnected');
+  });
+
+  it('reports pairing even when a stale missing-scope error is present', () => {
+    expect(classifyConnectionHealth('pairing', false, 'missing scope: operator.read')).toBe('pairing');
+  });
+});
+
+describe('device tokens', () => {
+  it('round-trips a deviceToken stored on a connection', () => {
+    const { connection } = addConnection({
+      name: 'Hal',
+      url: 'wss://hal',
+      token: 'bootstrap',
+      deviceToken: 'dt-1',
+    });
+    expect(connection.deviceToken).toBe('dt-1');
+    const persisted = JSON.parse(store['pod_connections']);
+    expect(persisted.connections[0].deviceToken).toBe('dt-1');
+    expect(getConnectionsState().connections[0].deviceToken).toBe('dt-1');
+  });
+
+  it('resolveConnectionAuth prefers the device token over the bootstrap token', () => {
+    const { connection } = addConnection({
+      name: 'Hal',
+      url: 'wss://hal',
+      token: 'bootstrap',
+      deviceToken: 'dt-1',
+    });
+    expect(resolveConnectionAuth(connection)).toEqual({ token: 'dt-1', authMode: 'device' });
+  });
+
+  it('resolveConnectionAuth falls back to the bootstrap credentials', () => {
+    const { connection } = addConnection({ name: 'Hal', url: 'wss://hal', token: 'pw', authMode: 'password' });
+    expect(resolveConnectionAuth(connection)).toEqual({ token: 'pw', authMode: 'password' });
+  });
+
+  it('findConnectionByUrl finds by exact URL', () => {
+    addConnection({ name: 'Hal', url: 'wss://hal', token: 't' });
+    expect(findConnectionByUrl('wss://hal')?.name).toBe('Hal');
+    expect(findConnectionByUrl('wss://nope')).toBeNull();
+  });
+
+  it('updateConnectionDeviceToken persists the token and switches the legacy mirror to device auth', () => {
+    const { connection } = addConnection({ name: 'Hal', url: 'wss://hal', token: 'bootstrap' });
+    const next = updateConnectionDeviceToken(connection.id, 'dt-9');
+    expect(next?.connections[0].deviceToken).toBe('dt-9');
+    expect(JSON.parse(store['pinchchat_credentials'])).toMatchObject({
+      url: 'wss://hal',
+      token: 'dt-9',
+      authMode: 'device',
+    });
+  });
+
+  it('updateConnectionDeviceToken returns null for an unknown id', () => {
+    addConnection({ name: 'Hal', url: 'wss://hal', token: 't' });
+    expect(updateConnectionDeviceToken('nope', 'dt-9')).toBeNull();
+  });
+
+  it('upsertDeviceTokenForUrl creates a connection when none matches', () => {
+    const state = upsertDeviceTokenForUrl('wss://pod-gw', 'bootstrap-tok', 'dt-7');
+    expect(state.connections).toHaveLength(1);
+    expect(state.connections[0]).toMatchObject({
+      url: 'wss://pod-gw',
+      token: 'bootstrap-tok',
+      deviceToken: 'dt-7',
+    });
+    expect(state.activeId).toBe(state.connections[0].id);
+    expect(JSON.parse(store['pinchchat_credentials'])).toMatchObject({
+      url: 'wss://pod-gw',
+      token: 'dt-7',
+      authMode: 'device',
+    });
+  });
+
+  it('upsertDeviceTokenForUrl updates the matching connection without stealing the active one', () => {
+    const { connection: active } = addConnection({ name: 'Active', url: 'wss://a', token: 'ta' });
+    addConnection({ name: 'Other', url: 'wss://b', token: 'tb' });
+    const state = upsertDeviceTokenForUrl('wss://b', 'tb', 'dt-b');
+    expect(state.activeId).toBe(active.id);
+    expect(state.connections.find((c) => c.url === 'wss://b')?.deviceToken).toBe('dt-b');
+    // Legacy mirror still reflects the active (bootstrap) connection
+    expect(JSON.parse(store['pinchchat_credentials'])).toMatchObject({ url: 'wss://a', token: 'ta' });
+  });
+
+  it('migrates a legacy device-mode credential into a connection with a deviceToken', () => {
+    store['pinchchat_credentials'] = JSON.stringify({
+      url: 'wss://gw.test',
+      token: 'dt-legacy',
+      authMode: 'device',
+    });
+    const state = getConnectionsState();
+    expect(state.connections[0].deviceToken).toBe('dt-legacy');
+    expect(resolveConnectionAuth(state.connections[0])).toEqual({
+      token: 'dt-legacy',
+      authMode: 'device',
+    });
   });
 });

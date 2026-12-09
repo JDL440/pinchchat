@@ -365,4 +365,182 @@ describe('GatewayClient', () => {
     // Clean up
     gw.disconnect();
   });
+
+  /* ---------------------------------------------------------------- */
+  /*  Device-auth fix: challenge-ts signing, PAIRING_REQUIRED,         */
+  /*  device-token capture                                             */
+  /* ---------------------------------------------------------------- */
+
+  const mockIdentity: DeviceIdentity = {
+    id: 'device-id-abc',
+    publicKeyRaw: 'pubkey-raw-abc',
+    keyPair: { privateKey: {} as CryptoKey, publicKey: {} as CryptoKey },
+  };
+
+  function mockSigning() {
+    const buildPayload = vi.mocked(deviceIdentityModule.buildDeviceAuthPayload);
+    const sign = vi.mocked(deviceIdentityModule.signPayload);
+    buildPayload.mockReturnValue('mock-device-payload');
+    sign.mockResolvedValue('mock-sig');
+    return buildPayload;
+  }
+
+  it('signs the device payload with the challenge ts, not the local clock', async () => {
+    const buildPayload = mockSigning();
+    // Local clock deliberately far from the challenge ts
+    vi.setSystemTime(1800000000000);
+
+    const gw = new GatewayClient('ws://test:1234', 'tok123');
+    gw.setDeviceIdentity(mockIdentity);
+    gw.connect();
+    await vi.advanceTimersByTimeAsync(1);
+
+    const ws = MockWebSocket.instances[0]!;
+    ws._receive({
+      type: 'event',
+      event: 'connect.challenge',
+      payload: { nonce: 'n-1', ts: 1700000000123 },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(buildPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ signedAtMs: 1700000000123 }),
+    );
+    const req = JSON.parse(ws.sent[0]!);
+    expect(req.params.device.signedAt).toBe(1700000000123);
+    expect(req.params.device.nonce).toBe('n-1');
+
+    gw.disconnect();
+  });
+
+  it('falls back to Date.now() when the challenge carries no ts', async () => {
+    const buildPayload = mockSigning();
+    vi.setSystemTime(1800000000000);
+
+    const gw = new GatewayClient('ws://test:1234', 'tok123');
+    gw.setDeviceIdentity(mockIdentity);
+    gw.connect();
+    // Advances the fake clock by 1ms to fire the mock socket's open event,
+    // so the fallback Date.now() reads setSystemTime + 1.
+    await vi.advanceTimersByTimeAsync(1);
+
+    const ws = MockWebSocket.instances[0]!;
+    ws._receive({ type: 'event', event: 'connect.challenge', payload: { nonce: 'n-1' } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(buildPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ signedAtMs: 1800000000001 }),
+    );
+
+    gw.disconnect();
+  });
+
+  it('ignores a malformed (negative) challenge ts', async () => {
+    const buildPayload = mockSigning();
+    vi.setSystemTime(1800000000000);
+
+    const gw = new GatewayClient('ws://test:1234', 'tok123');
+    gw.setDeviceIdentity(mockIdentity);
+    gw.connect();
+    // +1ms from advancing the fake clock to fire the mock open event.
+    await vi.advanceTimersByTimeAsync(1);
+
+    const ws = MockWebSocket.instances[0]!;
+    ws._receive({ type: 'event', event: 'connect.challenge', payload: { ts: -5 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(buildPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ signedAtMs: 1800000000001 }),
+    );
+
+    gw.disconnect();
+  });
+
+  it('emits pairing status with request id on PAIRING_REQUIRED', async () => {
+    const gw = new GatewayClient('ws://test:1234', 'tok');
+    const statuses: string[] = [];
+    const pairingIds: Array<string | null> = [];
+    gw.onStatus(s => statuses.push(s));
+    gw.onPairingRequired(id => pairingIds.push(id));
+
+    gw.connect();
+    await vi.advanceTimersByTimeAsync(1);
+
+    const ws = MockWebSocket.instances[0]!;
+    ws._receive({ type: 'event', event: 'connect.challenge', payload: { ts: 1700000000000 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const req = JSON.parse(ws.sent[0]!);
+    ws._receive({
+      type: 'res',
+      id: req.id,
+      ok: false,
+      payload: {
+        code: 'PAIRING_REQUIRED',
+        message: 'pairing required',
+        details: { requestId: 'req-42', recommendedNextStep: 'approve the request' },
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(statuses).toContain('pairing');
+    expect(pairingIds).toEqual(['req-42']);
+    expect(gw.pairingRequestId).toBe('req-42');
+
+    gw.disconnect();
+  });
+
+  it('captures a device token minted in the hello-ok payload', async () => {
+    const gw = new GatewayClient('ws://test:1234', 'tok');
+    const tokens: string[] = [];
+    gw.onDeviceToken(t => tokens.push(t));
+
+    gw.connect();
+    await vi.advanceTimersByTimeAsync(1);
+
+    const ws = MockWebSocket.instances[0]!;
+    ws._receive({ type: 'event', event: 'connect.challenge', payload: { ts: 1700000000000 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const req = JSON.parse(ws.sent[0]!);
+    ws._receive({
+      type: 'res',
+      id: req.id,
+      ok: true,
+      payload: { type: 'hello-ok', auth: { deviceToken: 'dt-123', role: 'operator' } },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(tokens).toEqual(['dt-123']);
+    expect(gw.deviceToken).toBe('dt-123');
+    expect(gw.isConnected).toBe(true);
+
+    gw.disconnect();
+  });
+
+  it('device mode: payload token field carries the device token, presented as auth.token', async () => {
+    const buildPayload = mockSigning();
+
+    const gw = new GatewayClient('ws://test:1234', 'dt-device-token', 'device');
+    gw.setDeviceIdentity(mockIdentity);
+    gw.connect();
+    await vi.advanceTimersByTimeAsync(1);
+
+    const ws = MockWebSocket.instances[0]!;
+    ws._receive({
+      type: 'event',
+      event: 'connect.challenge',
+      payload: { nonce: 'n-2', ts: 1700000000000 },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(buildPayload).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'dt-device-token', signedAtMs: 1700000000000 }),
+    );
+    const req = JSON.parse(ws.sent[0]!);
+    expect(req.params.auth.token).toBe('dt-device-token');
+    expect(req.params.auth.password).toBeUndefined();
+
+    gw.disconnect();
+  });
 });
