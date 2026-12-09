@@ -15,6 +15,8 @@ import { Bot, User, Wrench, Copy, Check, CheckCheck, RefreshCw, Zap, Info, Webho
 import { t, getLocale } from '../lib/i18n';
 import { useLocale } from '../hooks/useLocale';
 import { stripWebhookScaffolding, hasWebhookScaffolding, hasWebchatEnvelope, stripWebchatEnvelope } from '../lib/systemEvent';
+import { parseMessageSegments, type HalCardAction } from '../lib/halCard';
+import { HalCard } from './HalCard';
 import { autoFormatText } from '../lib/autoFormat';
 // ChevronDown, ChevronRight, Wrench still used by InternalOnlyMessage
 
@@ -150,14 +152,37 @@ function CollapsibleContent({ content, isStreaming, children }: { content: strin
   );
 }
 
-function renderTextBlocks(blocks: MessageBlock[]) {
-  return getTextBlocks(blocks).map((block, i) => (
-    <div key={`text-${i}`} className="markdown-body">
-      <LazyMarkdown components={markdownComponents}>
-        {autoFormatText((block as Extract<MessageBlock, { type: 'text' }>).text)}
-      </LazyMarkdown>
-    </div>
-  ));
+/** Render one text chunk, splitting out any hal-card fences into native cards */
+function renderSegmentedText(text: string, onCardAction?: (action: HalCardAction) => void) {
+  return parseMessageSegments(text).map((segment, i) =>
+    segment.kind === 'card' ? (
+      <HalCard key={`card-${i}`} card={segment.card} onAction={onCardAction} />
+    ) : (
+      <div key={`text-${i}`} className="markdown-body">
+        <LazyMarkdown components={markdownComponents}>
+          {autoFormatText(segment.text)}
+        </LazyMarkdown>
+      </div>
+    ),
+  );
+}
+
+function renderTextBlocks(blocks: MessageBlock[], onCardAction?: (action: HalCardAction) => void) {
+  return getTextBlocks(blocks).map((block, i) => {
+    const text = (block as Extract<MessageBlock, { type: 'text' }>).text;
+    // Card segmentation only happens when a card action handler is wired
+    // (assistant messages) — otherwise text renders as plain markdown.
+    if (!onCardAction) {
+      return (
+        <div key={`text-${i}`} className="markdown-body">
+          <LazyMarkdown components={markdownComponents}>
+            {autoFormatText(text)}
+          </LazyMarkdown>
+        </div>
+      );
+    }
+    return <div key={`block-${i}`}>{renderSegmentedText(text, onCardAction)}</div>;
+  });
 }
 
 function renderImageBlocks(blocks: MessageBlock[]) {
@@ -361,7 +386,7 @@ function SystemEventMessage({ message }: { message: ChatMessageType }) {
   );
 }
 
-export const ChatMessageComponent = memo(function ChatMessageComponent({ message: rawMessage, onRetry, onReply, onUseSelection, agentAvatarUrl, isFirstInGroup = true, isBookmarked = false, onToggleBookmark }: { message: ChatMessageType; onRetry?: (text: string) => void; onReply?: (preview: string) => void; onUseSelection?: (text: string) => void; agentAvatarUrl?: string; isFirstInGroup?: boolean; isBookmarked?: boolean; onToggleBookmark?: () => void }) {
+export const ChatMessageComponent = memo(function ChatMessageComponent({ message: rawMessage, onRetry, onReply, onUseSelection, onCardAction, agentAvatarUrl, isFirstInGroup = true, isBookmarked = false, onToggleBookmark }: { message: ChatMessageType; onRetry?: (text: string) => void; onReply?: (preview: string) => void; onUseSelection?: (text: string) => void; onCardAction?: (action: HalCardAction) => void; agentAvatarUrl?: string; isFirstInGroup?: boolean; isBookmarked?: boolean; onToggleBookmark?: () => void }) {
   useLocale(); // re-render on locale change
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';
@@ -521,13 +546,17 @@ export const ChatMessageComponent = memo(function ChatMessageComponent({ message
           {/* User-visible text */}
           {!isUser ? (
             <CollapsibleContent content={message.content || ''} isStreaming={message.isStreaming}>
-              {message.blocks.length > 0 ? renderTextBlocks(message.blocks) : (
-                <div className="markdown-body">
-                  <LazyMarkdown components={markdownComponents}>
-                    {autoFormatText(message.content)}
-                  </LazyMarkdown>
-                </div>
-              )}
+              {message.blocks.length > 0
+                ? renderTextBlocks(message.blocks, onCardAction)
+                : onCardAction
+                  ? renderSegmentedText(message.content, onCardAction)
+                  : (
+                    <div className="markdown-body">
+                      <LazyMarkdown components={markdownComponents}>
+                        {autoFormatText(message.content)}
+                      </LazyMarkdown>
+                    </div>
+                  )}
             </CollapsibleContent>
           ) : (
             message.blocks.length > 0 ? renderTextBlocks(message.blocks) : (

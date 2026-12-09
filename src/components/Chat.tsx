@@ -8,6 +8,7 @@ import { MessageSearch } from './MessageSearch';
 import { useT } from '../hooks/useLocale';
 import { getLocale, type TranslationKey } from '../lib/i18n';
 import { useToolCollapse } from '../hooks/useToolCollapse';
+import { cardActionToMessage } from '../lib/halCard';
 import { useBookmarks } from '../hooks/useBookmarks';
 
 interface Props {
@@ -344,6 +345,7 @@ export function Chat({ messages, isGenerating, isLoadingHistory, status, session
                     <ChatMessageComponent
                       message={msg}
                       onRetry={!isGenerating ? handleSend : undefined}
+                      onCardAction={!isGenerating ? (action) => handleSend(cardActionToMessage(action)) : undefined}
                       onReply={(preview) => { setReplyTo({ preview }); document.getElementById('chat-input')?.focus(); }}
                       onUseSelection={(text) => {
                         setInsertRequest({ id: `${msg.id}:${Date.now()}`, text });
