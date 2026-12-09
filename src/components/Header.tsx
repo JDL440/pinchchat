@@ -5,6 +5,7 @@ import { useT } from '../hooks/useLocale';
 const SettingsModal = lazy(() => import('./SettingsModal').then(m => ({ default: m.SettingsModal })));
 import { copyToClipboard } from '../lib/clipboard';
 import { sessionDisplayName, extractAgentIdFromKey, formatAgentId } from '../lib/sessionName';
+import type { ConnectionsPanelProps } from './ConnectionsPanel';
 import { messagesToMarkdown, downloadFile } from '../lib/exportChat';
 
 interface Props {
@@ -19,9 +20,11 @@ interface Props {
   agentAvatarUrl?: string;
   agentName?: string;
   onCompact?: (sessionKey: string) => Promise<boolean>;
+  /** Connections manager wiring, forwarded to the settings modal */
+  connections?: ConnectionsPanelProps;
 }
 
-export function Header({ status, sessionKey, onToggleSidebar, activeSessionData, onLogout, soundEnabled, onToggleSound, messages, agentAvatarUrl, agentName, onCompact }: Props) {
+export function Header({ status, sessionKey, onToggleSidebar, activeSessionData, onLogout, soundEnabled, onToggleSound, messages, agentAvatarUrl, agentName, onCompact, connections }: Props) {
   const t = useT();
   const sessionLabel = activeSessionData ? sessionDisplayName(activeSessionData) : (sessionKey.split(':').pop() || sessionKey);
   const sessionAgentId = activeSessionData?.agentId || extractAgentIdFromKey(sessionKey);
@@ -161,7 +164,7 @@ export function Header({ status, sessionKey, onToggleSidebar, activeSessionData,
       })()}
       {settingsOpen && (
         <Suspense fallback={null}>
-          <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} soundEnabled={soundEnabled} onToggleSound={onToggleSound} />
+          <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} soundEnabled={soundEnabled} onToggleSound={onToggleSound} connections={connections} />
         </Suspense>
       )}
     </>

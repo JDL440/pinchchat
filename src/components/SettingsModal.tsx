@@ -7,6 +7,7 @@ import { setLocale, supportedLocales, localeLabels } from '../lib/i18n';
 import type { ThemeName, AccentColor, UiFont, MonoFont } from '../contexts/ThemeContextDef';
 import { uiFontStacks, monoFontStacks } from '../contexts/ThemeContextDef';
 import type { TranslationKey } from '../lib/i18n';
+import { ConnectionsPanel, type ConnectionsPanelProps } from './ConnectionsPanel';
 
 const themeOptions: { value: ThemeName; icon: typeof Sun; labelKey: TranslationKey }[] = [
   { value: 'system', icon: Laptop, labelKey: 'theme.system' },
@@ -31,6 +32,8 @@ interface Props {
   onClose: () => void;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
+  /** When provided, a Connections tab is shown with the connections manager */
+  connections?: ConnectionsPanelProps;
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -61,7 +64,7 @@ function ToggleSwitch({ checked, onChange, label }: { checked: boolean; onChange
   );
 }
 
-export function SettingsModal({ open, onClose, soundEnabled, onToggleSound }: Props) {
+export function SettingsModal({ open, onClose, soundEnabled, onToggleSound, connections }: Props) {
   const t = useT();
   const {
     theme,
@@ -79,7 +82,7 @@ export function SettingsModal({ open, onClose, soundEnabled, onToggleSound }: Pr
   } = useTheme();
   const { sendOnEnter, toggle: toggleSendShortcut } = useSendShortcut();
   const currentLocale = useLocale();
-  type TabId = 'appearance' | 'typography' | 'chat' | 'notifications';
+  type TabId = 'appearance' | 'typography' | 'chat' | 'connections' | 'notifications';
   const [tab, setTab] = useState<TabId>('appearance');
 
   const tabs = useMemo(() => {
@@ -88,9 +91,10 @@ export function SettingsModal({ open, onClose, soundEnabled, onToggleSound }: Pr
       { id: 'typography', label: t('settings.tab.typography') },
       { id: 'chat', label: t('settings.tab.chat') },
     ];
+    if (connections) base.push({ id: 'connections', label: 'Connections' });
     if (onToggleSound) base.push({ id: 'notifications', label: t('settings.tab.notifications') });
     return base;
-  }, [onToggleSound, t]);
+  }, [onToggleSound, connections, t]);
 
   const uiFontOptions: { value: UiFont; label: string; sample: string }[] = [
     { value: 'system', label: 'System', sample: 'Segoe/UI' },
@@ -375,6 +379,10 @@ export function SettingsModal({ open, onClose, soundEnabled, onToggleSound }: Pr
                 </button>
               </div>
             </>
+          )}
+
+          {tab === 'connections' && connections && (
+            <ConnectionsPanel {...connections} />
           )}
 
           {tab === 'notifications' && onToggleSound && (
