@@ -1,5 +1,7 @@
-// PinchChat Service Worker — cache static assets for offline/instant load
-const CACHE_NAME = 'pinchchat-v1';
+// Pod Service Worker — cache static assets for offline/instant load
+// Bump CACHE_NAME on every branding/asset change: activate purges any cache
+// whose name differs, which is the only reliable way to evict stale icons.
+const CACHE_NAME = 'pod-v2';
 
 // Cache static assets on install
 self.addEventListener('install', (event) => {
