@@ -221,7 +221,7 @@ function InternalsSummary({ blocks, messageId }: { blocks: MessageBlock[]; messa
   if (internals.length === 0) return null;
 
   return (
-    <div className="mt-2 space-y-1">
+    <div className="mb-2 space-y-1">
       {renderInternalBlocks(blocks, messageId)}
     </div>
   );
@@ -546,6 +546,9 @@ export const ChatMessageComponent = memo(function ChatMessageComponent({ message
             : 'bg-pc-elevated/40 text-pc-text border border-pc-border shadow-[0_0_0_1px_rgba(255,255,255,0.03)]'
         }`}
         >
+          {/* Thinking & tool calls — above the answer, in chronological order */}
+          {!isUser && <InternalsSummary blocks={message.blocks} messageId={message.id} />}
+
           {/* User-visible text */}
           {!isUser ? (
             <CollapsibleContent content={message.content || ''} isStreaming={message.isStreaming}>
@@ -588,9 +591,6 @@ export const ChatMessageComponent = memo(function ChatMessageComponent({ message
               </div>
             );
           })()}
-
-          {/* Tool calls & thinking (inline) */}
-          {!isUser && <InternalsSummary blocks={message.blocks} messageId={message.id} />}
 
           {/* Raw JSON viewer */}
           {showRawJson && <RawJsonPanel message={rawMessage} />}
