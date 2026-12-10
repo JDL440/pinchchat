@@ -2,14 +2,31 @@ import { useState, memo } from 'react';
 import { ChevronRight, ChevronDown, Brain } from 'lucide-react';
 import { useT } from '../hooks/useLocale';
 
-export const ThinkingBlock = memo(function ThinkingBlock({ text }: { text: string }) {
+/**
+ * Open/closed state keyed by a stable block id. While a message is
+ * streaming, its block list is rebuilt on every delta, which can remount
+ * this component and would otherwise snap an opened block shut. Keeping
+ * the state outside the component (keyed by message id) makes the toggle
+ * survive remounts for the life of the app session.
+ */
+const openStateById = new Map<string, boolean>();
+
+export const ThinkingBlock = memo(function ThinkingBlock({ text, id }: { text: string; id?: string }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => (id ? openStateById.get(id) ?? false : false));
+
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (id) openStateById.set(id, next);
+      return next;
+    });
+  };
 
   return (
     <div className="my-2">
       <button
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         aria-expanded={open}
         aria-label={t('thinking.label')}
         className="inline-flex items-center gap-1.5 rounded-2xl border border-pc-border bg-pc-elevated/35 px-3 py-1.5 text-xs text-violet-300 hover:bg-[var(--pc-hover)] transition-colors"

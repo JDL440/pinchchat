@@ -194,13 +194,16 @@ function renderImageBlocks(blocks: MessageBlock[]) {
   });
 }
 
-function renderInternalBlocks(blocks: MessageBlock[]) {
+function renderInternalBlocks(blocks: MessageBlock[], messageId?: string) {
   const elements: React.ReactElement[] = [];
   const internals = getInternalBlocks(blocks);
+  let thinkingOrdinal = 0;
   for (let i = 0; i < internals.length; i++) {
     const block = internals[i];
     if (block.type === 'thinking') {
-      elements.push(<ThinkingBlock key={`int-${i}`} text={block.text} />);
+      const blockId = messageId ? `${messageId}:thinking:${thinkingOrdinal}` : undefined;
+      thinkingOrdinal++;
+      elements.push(<ThinkingBlock key={`int-${i}`} id={blockId} text={block.text} />);
     } else if (block.type === 'tool_use') {
       const nextBlock = internals[i + 1];
       const result = nextBlock?.type === 'tool_result' ? nextBlock.content : undefined;
@@ -213,13 +216,13 @@ function renderInternalBlocks(blocks: MessageBlock[]) {
   return elements;
 }
 
-function InternalsSummary({ blocks }: { blocks: MessageBlock[] }) {
+function InternalsSummary({ blocks, messageId }: { blocks: MessageBlock[]; messageId?: string }) {
   const internals = getInternalBlocks(blocks);
   if (internals.length === 0) return null;
 
   return (
     <div className="mt-2 space-y-1">
-      {renderInternalBlocks(blocks)}
+      {renderInternalBlocks(blocks, messageId)}
     </div>
   );
 }
@@ -233,7 +236,7 @@ function InternalOnlyMessage({ message }: { message: ChatMessageType }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="space-y-1">
-          {renderInternalBlocks(message.blocks)}
+          {renderInternalBlocks(message.blocks, message.id)}
         </div>
         {message.timestamp && (
           <div className="mt-0.5 text-[10px] text-pc-text-faint">
@@ -587,7 +590,7 @@ export const ChatMessageComponent = memo(function ChatMessageComponent({ message
           })()}
 
           {/* Tool calls & thinking (inline) */}
-          {!isUser && <InternalsSummary blocks={message.blocks} />}
+          {!isUser && <InternalsSummary blocks={message.blocks} messageId={message.id} />}
 
           {/* Raw JSON viewer */}
           {showRawJson && <RawJsonPanel message={rawMessage} />}
