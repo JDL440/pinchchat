@@ -17,6 +17,7 @@ const themeOptions: { value: ThemeName; icon: typeof Sun; labelKey: TranslationK
 ];
 
 const accentOptions: { value: AccentColor; color: string }[] = [
+  { value: 'pod', color: '#2e7d6e' },
   { value: 'cyan', color: '#22d3ee' },
   { value: 'violet', color: '#8b5cf6' },
   { value: 'emerald', color: '#10b981' },
@@ -355,7 +356,7 @@ export function SettingsModal({ open, onClose, soundEnabled, onToggleSound, conn
                   {t('settings.previewText')}
                 </div>
                 <div className="rounded-xl border border-dashed border-pc-border p-2 bg-[var(--pc-bg-code)] text-[13px]" style={{ fontFamily: 'var(--pc-font-mono)', fontSize: 'var(--pc-font-size-mono)' }}>
-                  const hello = 'PinchChat'; // typography preview
+                  const hello = 'Pod'; // typography preview
                 </div>
                 <div className="text-[11px] text-pc-text-faint mt-2 text-center">{t('settings.fontNote')}</div>
               </div>

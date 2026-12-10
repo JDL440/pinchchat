@@ -3,8 +3,8 @@ import { loadStored, STORAGE_KEY } from '../themeStorage';
 import type { StoredTheme } from '../themeStorage';
 
 const DEFAULTS: StoredTheme = {
-  theme: 'dark',
-  accent: 'cyan',
+  theme: 'light',
+  accent: 'pod',
   uiFont: 'system',
   monoFont: 'jetbrains',
   uiFontSize: 15,
@@ -50,7 +50,7 @@ describe('themeStorage', () => {
     });
 
     it('loads all valid accent colors', () => {
-      for (const accent of ['cyan', 'violet', 'emerald', 'amber', 'rose', 'blue'] as const) {
+      for (const accent of ['cyan', 'violet', 'emerald', 'amber', 'rose', 'blue', 'pod'] as const) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: 'dark', accent }));
         expect(loadStored().accent).toBe(accent);
       }

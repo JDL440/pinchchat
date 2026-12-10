@@ -1,7 +1,7 @@
 import type { ThemeName, AccentColor, UiFont, MonoFont } from './ThemeContextDef';
 import { uiFontStacks, monoFontStacks } from './ThemeContextDef';
 
-export const STORAGE_KEY = 'pinchchat-theme';
+export const STORAGE_KEY = 'pod-theme';
 
 export interface StoredTheme {
   theme: ThemeName;
@@ -13,8 +13,8 @@ export interface StoredTheme {
 }
 
 const DEFAULTS: StoredTheme = {
-  theme: 'dark',
-  accent: 'cyan',
+  theme: 'light',
+  accent: 'pod',
   uiFont: 'system',
   monoFont: 'jetbrains',
   uiFontSize: 15,
@@ -22,7 +22,7 @@ const DEFAULTS: StoredTheme = {
 };
 
 const validThemes: ThemeName[] = ['dark', 'light', 'oled', 'system'];
-const validAccents: AccentColor[] = ['cyan', 'violet', 'emerald', 'amber', 'rose', 'blue'];
+const validAccents: AccentColor[] = ['cyan', 'violet', 'emerald', 'amber', 'rose', 'blue', 'pod'];
 
 export function loadStored(): StoredTheme {
   try {

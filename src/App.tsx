@@ -35,7 +35,7 @@ function PodGate({ displayName, householdName, error, isConnecting, onRetry, pai
   return (
     <div className="h-dvh flex items-center justify-center bg-[var(--pc-bg-base)] text-pc-text px-6">
       <div className="max-w-sm w-full text-center space-y-4">
-        <div className="text-4xl" aria-hidden="true">🦞</div>
+        <img src="/logo.png" alt="Pod" className="h-16 w-16 rounded-2xl mx-auto" />
         <h1 className="text-xl font-semibold">{displayName}</h1>
         {householdName && <p className="text-sm text-pc-text-muted">{householdName}</p>}
         {pairing ? (
@@ -224,7 +224,7 @@ export default function App() {
       const last = messages[messages.length - 1];
       if (last && last.role === 'assistant' && !last.isStreaming) {
         const preview = last.content?.slice(0, 100) || 'New message';
-        notify('PinchChat', preview);
+        notify('Pod', preview);
       }
     }
   }, [messages, notify]);
@@ -312,7 +312,7 @@ export default function App() {
 
   return (
     <ToolCollapseProvider>
-    <div className="h-dvh flex overflow-x-hidden bg-[var(--pc-bg-base)] text-pc-text bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.02),transparent_50%),radial_gradient(ellipse_at_bottom_right,rgba(99,102,241,0.04),transparent_50%)]" role="application" aria-label="PinchChat">
+    <div className="h-dvh flex overflow-x-hidden bg-[var(--pc-bg-base)] text-pc-text bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.02),transparent_50%),radial_gradient(ellipse_at_bottom_right,rgba(46,125,110,0.05),transparent_50%)]" role="application" aria-label="Pod">
       <a href="#chat-input" className="sr-only focus:not-sr-only focus:absolute focus:z-[100] focus:top-2 focus:left-2 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-pc-accent focus:text-white focus:text-sm focus:font-medium">{t('app.skipToChat')}</a>
       <Sidebar
         sessions={sessions}

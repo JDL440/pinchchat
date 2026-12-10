@@ -37,7 +37,7 @@ function VersionBadge() {
     );
   }
   return (
-    <span className="ml-1 text-[9px] text-pc-text-faint select-all" title={`PinchChat v${__APP_VERSION__}`}>v{__APP_VERSION__}</span>
+    <span className="ml-1 text-[9px] text-pc-text-faint select-all" title={`Pod v${__APP_VERSION__}`}>v{__APP_VERSION__}</span>
   );
 }
 
@@ -57,7 +57,7 @@ function SidebarFooter() {
         </button>
       )}
       <a
-        href="https://github.com/MarlBurroW/pinchchat"
+        href="https://github.com/JDL440/pinchchat"
         target="_blank"
         rel="noopener noreferrer"
         className="text-pc-text-faint hover:text-pc-text-secondary transition-colors"
@@ -374,7 +374,7 @@ export function Sidebar({ sessions, agents = [], activeSession, onSwitch, onDele
             <div className="relative shrink-0">
               <div className="absolute -inset-1.5 rounded-xl bg-gradient-to-r from-cyan-400/15 to-violet-500/15 blur-lg" />
               <div className="relative flex h-8 w-8 items-center justify-center rounded-xl overflow-hidden">
-                <img src="/logo.png" alt="PinchChat" className="h-8 w-8 object-contain" />
+                <img src="/logo.png" alt="Pod" className="h-8 w-8 object-contain" />
               </div>
             </div>
             <span className="font-semibold text-sm text-pc-text tracking-wide truncate">{t('sidebar.title')}</span>

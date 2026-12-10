@@ -15,6 +15,7 @@ const themeOptions: { value: ThemeName; icon: typeof Sun; labelKey: TranslationK
 ];
 
 const accentOptions: { value: AccentColor; color: string }[] = [
+  { value: 'pod', color: '#2e7d6e' },
   { value: 'cyan', color: '#22d3ee' },
   { value: 'violet', color: '#8b5cf6' },
   { value: 'emerald', color: '#10b981' },

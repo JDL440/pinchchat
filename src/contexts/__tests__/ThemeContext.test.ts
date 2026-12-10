@@ -9,8 +9,8 @@ describe('ThemeContext loadStoredForTest', () => {
 
   it('returns defaults when storage is empty', () => {
     expect(loadStored()).toEqual({
-      theme: 'dark',
-      accent: 'cyan',
+      theme: 'light',
+      accent: 'pod',
       uiFont: 'system',
       monoFont: 'jetbrains',
       uiFontSize: 15,
